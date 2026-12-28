@@ -1,5 +1,5 @@
 import dataclasses
-import functools
+import z3
 
 @dataclasses.dataclass
 class AtFact:
@@ -69,51 +69,49 @@ with open('07.txt') as f:
 
             facts.append(OffsetFact(label, dx, dy, words[2]))
 
-known = {}
+s = z3.Solver()
 
-while True:
-    keep = []
+# # step 1: what do 'shovel' and 'x' care about?
+# useful = {'SHOVEL', 'X'}
+# while True:
+#     n = set(useful)
+#     for f in facts:
+#         match f:
+#             case OffsetFact(l1, _, _, l2):
+#                 if l1 in useful or l2 in useful:
+#                     n.add(l1)
+#                     n.add(l2)
+#             case BetweenFact(l, b1, b2):
+#                 if l in useful or b1 in useful or b2 in useful:
+#                     n.add(l)
+#                     n.add(b1)
+#                     n.add(b2)
 
-    for f in facts:
-        match f:
-            case AtFact(l, x, y):
-                assert l not in known
-                known[l] = (x, y)
-            case BetweenFact(b, l1, l2):
-                if l1 in known and l2 in known:
-                    assert b not in known
-                    x1, y1 = known[l1]
-                    x2, y2 = known[l2]
-                    known[b] = (x1 + x2) // 2, (y1 + y2) // 2
-                elif b in known and l2 in known:
-                    assert l1 not in known
-                    xb, yb = known[b]
-                    x2, y2 = known[l2]
-                    known[l1] = 2*xb - x2, 2*yb - y2
-                elif b in known and l1 in known:
-                    assert l2 not in known
-                    xb, yb = known[b]
-                    x1, y1 = known[l1]
-                    known[l2] = 2*xb - x1, 2*yb - y1
-                else:
-                    keep.append(f)
-            case OffsetFact(l1, dx, dy, l2):
-                if l2 in known:
-                    assert l1 not in known
-                    x2, y2 = known[l2]
-                    known[l1] = x2 + dx, y2 + dy
-                elif l1 in known:
-                    assert l2 not in known
-                    x1, y1 = known[l1]
-                    known[l2] = x1 - dx, y1 - dy
-                else:
-                    keep.append(f)
-    
-    print(len(keep))
-    if len(keep) == len(facts):
-        break
+#     if len(n) == len(useful):
+#         break
 
-    facts = keep
+#     useful = n
 
-print(known['SHOVEL'])
-print(known['X'])
+# print(len(useful))
+
+i = 325
+
+for f in facts:
+    match f:
+        case AtFact(l, xval, yval):
+            s.add(z3.Int(l + '_x') == xval)
+            s.add(z3.Int(l + '_y') == yval)
+        case OffsetFact(l1, dx, dy, l2):
+            s.add(z3.Int(l1 + '_x') == dx + z3.Int(l2 + '_x'))
+            s.add(z3.Int(l1 + '_y') == dy + z3.Int(l2 + '_y'))
+        case BetweenFact(l, b1, b2):
+            s.add(z3.Int(l + '_x') * 2 == z3.Int(b1 + '_x') + z3.Int(b2 + '_x'))
+            s.add(z3.Int(l + '_y') * 2 == z3.Int(b1 + '_y') + z3.Int(b2 + '_y'))
+
+assert s.check() == z3.sat
+
+print(s.model().eval(z3.Int('SHOVEL_x')))
+print(s.model().eval(z3.Int('SHOVEL_y')))
+
+print(s.model().eval(z3.Int('X_x')))
+print(s.model().eval(z3.Int('X_y')))
